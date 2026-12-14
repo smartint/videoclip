@@ -1,0 +1,862 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Montador de videoclip por tramos (YouTube)</title>
+  <style>
+    :root{
+      --bg:#f6f7fb; --card:#ffffff; --text:#1f2a37; --muted:#6b7280;
+      --line:#e5e7eb; --accent:#2563eb; --accent2:#10b981; --danger:#ef4444;
+      --shadow: 0 10px 30px rgba(0,0,0,.08);
+      --radius: 16px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      --sans: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+    }
+    body{
+      margin:0; font-family:var(--sans); color:var(--text);
+      background:linear-gradient(180deg,#eef2ff, var(--bg));
+    }
+    header{
+      padding:18px 18px 8px 18px; max-width:1100px; margin:0 auto;
+    }
+    h1{ margin:0 0 6px 0; font-size:20px; }
+    .sub{ color:var(--muted); font-size:13px; line-height:1.3; }
+
+    .wrap{
+      max-width:1100px; margin:0 auto; padding:12px 18px 24px 18px;
+      display:grid; grid-template-columns: 1.1fr .9fr; gap:14px;
+    }
+    @media (max-width: 980px){
+      .wrap{ grid-template-columns:1fr; }
+    }
+    .card{
+      background:var(--card); border:1px solid var(--line);
+      border-radius:var(--radius); box-shadow:var(--shadow);
+      overflow:hidden;
+    }
+    .card h2{
+      font-size:14px; margin:0; padding:12px 14px;
+      border-bottom:1px solid var(--line);
+      display:flex; align-items:center; justify-content:space-between;
+    }
+    .card .content{ padding:12px 14px; }
+
+    .row{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+    .row > *{ flex: 0 0 auto; }
+
+    button{
+      border:1px solid var(--line); background:#fff; color:var(--text);
+      padding:10px 12px; border-radius:12px; cursor:pointer; font-weight:600;
+      transition: transform .08s ease, box-shadow .08s ease, border-color .12s ease;
+    }
+    button:hover{ transform: translateY(-1px); box-shadow:0 8px 18px rgba(0,0,0,.08); border-color:#cbd5e1;}
+    button.primary{ background:var(--accent); color:#fff; border-color:transparent;}
+    button.success{ background:var(--accent2); color:#fff; border-color:transparent;}
+    button.danger{ background:var(--danger); color:#fff; border-color:transparent;}
+    button:disabled{ opacity:.55; cursor:not-allowed; transform:none; box-shadow:none; }
+
+    input[type="file"]{
+      border:1px dashed #cbd5e1; padding:10px; border-radius:12px; background:#fff;
+    }
+
+    .hint{
+      margin-top:10px; padding:10px 12px; border-radius:12px;
+      background:#f8fafc; border:1px solid var(--line); color:var(--muted); font-size:13px;
+      line-height:1.35;
+    }
+    .hint code{ font-family:var(--mono); font-size:12px; color:#111827; }
+
+    #playerWrap{
+      aspect-ratio: 16/9; width:100%;
+      background:#0b1020; border-radius:14px; overflow:hidden;
+      border:1px solid var(--line);
+    }
+    #player{ width:100%; height:100%; }
+
+    .stats{
+      display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;
+      color:var(--muted); font-size:13px;
+    }
+    .pill{
+      border:1px solid var(--line); background:#fff; padding:6px 10px; border-radius:999px;
+    }
+
+    .list{
+      border:1px solid var(--line); border-radius:14px; overflow:hidden; background:#fff;
+    }
+    .listHead{
+      display:grid; grid-template-columns: 46px 1fr 92px 92px 86px;
+      gap:0; padding:10px 12px; font-size:12px; color:var(--muted);
+      background:#f8fafc; border-bottom:1px solid var(--line);
+    }
+    .item{
+      display:grid; grid-template-columns: 46px 1fr 92px 92px 86px;
+      align-items:center; padding:10px 12px; border-bottom:1px solid var(--line);
+      font-size:13px;
+    }
+    .item:last-child{ border-bottom:none; }
+    .item.active{ background:#eef2ff; }
+    .item .mono{ font-family:var(--mono); font-size:12px; color:#111827; }
+    .item .muted{ color:var(--muted); font-size:12px; }
+    .item .smallbtn{
+      padding:7px 10px; border-radius:10px; font-size:12px;
+    }
+    .url{
+      overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    }
+    .badge{
+      display:inline-flex; align-items:center; gap:6px;
+      font-size:12px; color:var(--muted);
+    }
+    .dot{
+      width:8px; height:8px; border-radius:50%;
+      background:#cbd5e1; display:inline-block;
+    }
+    .dot.on{ background: var(--accent2); }
+    .error{
+      margin-top:10px; padding:10px 12px; border-radius:12px;
+      background:#fff1f2; border:1px solid #fecdd3; color:#9f1239; font-size:13px;
+      line-height:1.35;
+    }
+    textarea{
+      width:100%; min-height:120px; resize:vertical;
+      border:1px solid var(--line); border-radius:14px; padding:10px 12px;
+      font-family:var(--mono); font-size:12px; background:#fff;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Montador de videoclip por tramos (YouTube)</h1>
+    <div class="sub">
+      Carga un <b>.txt</b> con bloques de 3 líneas (URL, inicio, fin). Reproduce el montaje completo y exporta un <b>HTML autónomo</b> con los tramos embebidos.
+    </div>
+  </header>
+
+  <div class="wrap">
+    <!-- IZQUIERDA: PLAYER + CONTROLES -->
+    <section class="card">
+      <h2>
+        <span>Reproductor</span>
+        <span class="badge"><span id="apiDot" class="dot"></span> API YouTube</span>
+      </h2>
+      <div class="content">
+        <div id="playerWrap"><div id="player"></div></div>
+
+        <div class="row" style="margin-top:12px">
+          <button id="btnPlayAll" class="primary" disabled>▶ Reproducir montaje</button>
+          <button id="btnPause" disabled>⏸ Pausa</button>
+          <button id="btnResume" disabled>⏵ Continuar</button>
+          <button id="btnPrev" disabled>⟵ Tramo anterior</button>
+          <button id="btnNext" disabled>Siguiente tramo ⟶</button>
+          <button id="btnStop" class="danger" disabled>⏹ Parar</button>
+        </div>
+
+        <div class="stats">
+          <span class="pill">Tramos: <b id="statCount">0</b></span>
+          <span class="pill">Duración total: <b id="statTotal">00:00:00</b></span>
+          <span class="pill">Actual: <b id="statNow">—</b></span>
+        </div>
+
+        <div id="msg" class="hint" style="margin-top:12px">
+          Consejo: la reproducción automática de YouTube exige interacción del usuario. Pulsa <b>Reproducir montaje</b> para iniciar; luego el salto entre tramos es automático.
+        </div>
+
+        <div id="errBox" class="error" style="display:none"></div>
+      </div>
+    </section>
+
+    <!-- DERECHA: CARGA + LISTA + EXPORT -->
+    <section class="card">
+      <h2>
+        <span>Tramos</span>
+        <span>
+          <button id="btnExport" class="success" disabled>⬇ Exportar HTML autónomo</button>
+        </span>
+      </h2>
+      <div class="content">
+        <div class="row">
+          <input id="fileTxt" type="file" accept=".txt,text/plain" />
+          <button id="btnLoadSample">Cargar ejemplo</button>
+          <button id="btnClear" class="danger" disabled>Vaciar</button>
+        </div>
+
+        <div class="hint" style="margin-top:10px">
+          Formato del TXT (se repite por cada tramo):<br>
+          <code>https://www.youtube.com/watch?v=ID</code><br>
+          <code>00:00:26</code><br>
+          <code>00:00:58</code><br><br>
+          Se admiten tiempos <code>HH:MM:SS</code> o <code>MM:SS</code>.
+        </div>
+
+        <div style="margin-top:12px">
+          <div class="list" id="list">
+            <div class="listHead">
+              <div>On</div>
+              <div>Vídeo</div>
+              <div>Inicio</div>
+              <div>Fin</div>
+              <div>Acción</div>
+            </div>
+            <div id="items"></div>
+          </div>
+        </div>
+
+        <div class="hint" style="margin-top:12px">
+          Opcional: también puedes pegar el TXT aquí y cargarlo.
+        </div>
+        <div style="margin-top:8px">
+          <textarea id="txtPaste" placeholder="Pega aquí el contenido del .txt..."></textarea>
+          <div class="row" style="margin-top:8px">
+            <button id="btnParsePaste">Cargar desde texto pegado</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+<script>
+/* ===========================
+   Utilidades de parsing
+=========================== */
+function cleanLines(text){
+  return text
+    .replace(/\r/g,'')
+    .split('\n')
+    .map(l => l.trim())
+    .filter(l => l && !l.startsWith('#'));
+}
+
+function parseTimeToSeconds(t){
+  // Acepta "HH:MM:SS" o "MM:SS" o "SS"
+  const parts = t.split(':').map(p => p.trim());
+  if(parts.some(p => p === '' || isNaN(Number(p)))) return null;
+
+  let s = 0;
+  if(parts.length === 3){
+    s = Number(parts[0])*3600 + Number(parts[1])*60 + Number(parts[2]);
+  } else if(parts.length === 2){
+    s = Number(parts[0])*60 + Number(parts[1]);
+  } else if(parts.length === 1){
+    s = Number(parts[0]);
+  } else {
+    return null;
+  }
+  return (isFinite(s) && s >= 0) ? s : null;
+}
+
+function formatSeconds(sec){
+  sec = Math.max(0, Math.floor(sec));
+  const h = String(Math.floor(sec/3600)).padStart(2,'0');
+  const m = String(Math.floor((sec%3600)/60)).padStart(2,'0');
+  const s = String(sec%60).padStart(2,'0');
+  return `${h}:${m}:${s}`;
+}
+
+function extractYouTubeId(url){
+  // Soporta: watch?v=, youtu.be/, embed/, shorts/
+  try{
+    const u = new URL(url);
+    const host = u.hostname.replace('www.','');
+    if(host === 'youtu.be'){
+      return u.pathname.replace('/','').split('/')[0] || null;
+    }
+    if(host.endsWith('youtube.com')){
+      if(u.searchParams.get('v')) return u.searchParams.get('v');
+      const p = u.pathname.split('/').filter(Boolean);
+      // /embed/ID, /shorts/ID
+      const idxEmbed = p.indexOf('embed');
+      if(idxEmbed >= 0 && p[idxEmbed+1]) return p[idxEmbed+1];
+      const idxShorts = p.indexOf('shorts');
+      if(idxShorts >= 0 && p[idxShorts+1]) return p[idxShorts+1];
+    }
+    return null;
+  }catch(e){
+    return null;
+  }
+}
+
+function parseTramosFromText(text){
+  const lines = cleanLines(text);
+  const tramos = [];
+  let i = 0;
+
+  while(i < lines.length){
+    const url = lines[i++];
+    if(!url) break;
+    const startStr = lines[i++];
+    const endStr = lines[i++];
+
+    if(!startStr || !endStr){
+      throw new Error(`Formato incompleto: se esperaban 3 líneas por tramo (URL, inicio, fin). Revisa a partir de: "${url}"`);
+    }
+
+    const id = extractYouTubeId(url);
+    if(!id) throw new Error(`URL de YouTube no válida: "${url}"`);
+
+    const start = parseTimeToSeconds(startStr);
+    const end = parseTimeToSeconds(endStr);
+    if(start === null || end === null) throw new Error(`Tiempo inválido en tramo de "${url}". Inicio="${startStr}" Fin="${endStr}"`);
+    if(end <= start) throw new Error(`El tiempo de fin debe ser mayor que inicio. Inicio="${startStr}" Fin="${endStr}"`);
+
+    tramos.push({
+      enabled: true,
+      url,
+      videoId: id,
+      start,
+      end
+    });
+  }
+
+  return tramos;
+}
+
+/* ===========================
+   Estado
+=========================== */
+let tramos = [];
+let currentIndex = -1;
+let playingAll = false;
+let tickTimer = null;
+
+let player = null;
+let ytReady = false;
+
+/* ===========================
+   UI helpers
+=========================== */
+const $ = (sel) => document.querySelector(sel);
+
+const itemsEl = $('#items');
+const errBox = $('#errBox');
+
+const btnPlayAll = $('#btnPlayAll');
+const btnPause = $('#btnPause');
+const btnResume = $('#btnResume');
+const btnPrev = $('#btnPrev');
+const btnNext = $('#btnNext');
+const btnStop = $('#btnStop');
+const btnExport = $('#btnExport');
+const btnClear = $('#btnClear');
+
+function setError(msg){
+  if(!msg){
+    errBox.style.display='none';
+    errBox.textContent='';
+    return;
+  }
+  errBox.style.display='block';
+  errBox.textContent = msg;
+}
+
+function enabledTramos(){
+  return tramos.map((t, idx) => ({t, idx})).filter(x => x.t.enabled);
+}
+
+function updateStats(){
+  $('#statCount').textContent = String(enabledTramos().length);
+  const total = enabledTramos().reduce((acc,x)=> acc + (x.t.end-x.t.start), 0);
+  $('#statTotal').textContent = formatSeconds(total);
+
+  if(currentIndex >= 0 && tramos[currentIndex]){
+    const t = tramos[currentIndex];
+    $('#statNow').textContent = `${currentIndex+1}/${tramos.length} (${formatSeconds(t.start)}–${formatSeconds(t.end)})`;
+  }else{
+    $('#statNow').textContent = '—';
+  }
+}
+
+function updateButtons(){
+  const has = enabledTramos().length > 0;
+  btnPlayAll.disabled = !(has && ytReady);
+  btnExport.disabled = !has;
+  btnClear.disabled = tramos.length === 0;
+
+  const inRun = playingAll;
+  btnPause.disabled = !inRun;
+  btnResume.disabled = !inRun;
+  btnPrev.disabled = !(has && ytReady);
+  btnNext.disabled = !(has && ytReady);
+  btnStop.disabled = !inRun;
+}
+
+function renderList(){
+  itemsEl.innerHTML = '';
+  tramos.forEach((t, idx) => {
+    const row = document.createElement('div');
+    row.className = 'item' + (idx === currentIndex ? ' active':'');
+    row.innerHTML = `
+      <div>
+        <input type="checkbox" ${t.enabled?'checked':''} aria-label="Activar tramo">
+      </div>
+      <div>
+        <div class="url" title="${t.url}">${t.url}</div>
+        <div class="muted">ID: <span class="mono">${t.videoId}</span></div>
+      </div>
+      <div class="mono">${formatSeconds(t.start)}</div>
+      <div class="mono">${formatSeconds(t.end)}</div>
+      <div class="row" style="gap:6px; justify-content:flex-end;">
+        <button class="smallbtn" data-act="play">▶</button>
+        <button class="smallbtn danger" data-act="del">✕</button>
+      </div>
+    `;
+
+    const chk = row.querySelector('input[type="checkbox"]');
+    chk.addEventListener('change', () => {
+      t.enabled = chk.checked;
+      // si se desactiva el tramo actual y estábamos en "montaje", saltamos
+      if(playingAll && idx === currentIndex && !t.enabled){
+        nextTramoAuto();
+      }
+      updateStats();
+      updateButtons();
+    });
+
+    row.querySelector('[data-act="play"]').addEventListener('click', () => {
+      playSingleIndex(idx);
+    });
+
+    row.querySelector('[data-act="del"]').addEventListener('click', () => {
+      stopAll();
+      tramos.splice(idx,1);
+      if(currentIndex === idx) currentIndex = -1;
+      if(currentIndex > idx) currentIndex--;
+      renderList();
+      updateStats();
+      updateButtons();
+    });
+
+    itemsEl.appendChild(row);
+  });
+}
+
+/* ===========================
+   YouTube IFrame API
+=========================== */
+function loadYouTubeAPI(){
+  return new Promise((resolve) => {
+    const s = document.createElement('script');
+    s.src = "https://www.youtube.com/iframe_api";
+    document.head.appendChild(s);
+
+    window.onYouTubeIframeAPIReady = () => {
+      player = new YT.Player('player', {
+        height: '100%',
+        width: '100%',
+        videoId: 'dQw4w9WgXcQ', // placeholder
+        playerVars: {
+          playsinline: 1,
+          rel: 0,
+          modestbranding: 1,
+          controls: 1
+        },
+        events: {
+          onReady: () => {
+            ytReady = true;
+            $('#apiDot').classList.add('on');
+            updateButtons();
+            resolve();
+          }
+        }
+      });
+    };
+  });
+}
+
+function ensureTick(){
+  if(tickTimer) clearInterval(tickTimer);
+  tickTimer = setInterval(() => {
+    if(!playingAll || currentIndex < 0 || !player || typeof player.getCurrentTime !== 'function') return;
+
+    const t = tramos[currentIndex];
+    if(!t) return;
+    const now = player.getCurrentTime();
+
+    // Si el usuario se ha ido fuera del rango, lo devolvemos
+    if(now < t.start - 0.5){
+      player.seekTo(t.start, true);
+      return;
+    }
+
+    if(now >= t.end - 0.15){
+      nextTramoAuto();
+    }
+  }, 200);
+}
+
+function stopTick(){
+  if(tickTimer){
+    clearInterval(tickTimer);
+    tickTimer = null;
+  }
+}
+
+/* ===========================
+   Reproducción
+=========================== */
+function firstEnabledFrom(fromIdx){
+  const en = enabledTramos();
+  if(en.length === 0) return -1;
+  const found = en.find(x => x.idx >= fromIdx);
+  return found ? found.idx : en[0].idx;
+}
+
+function nextEnabledAfter(idx){
+  const en = enabledTramos();
+  if(en.length === 0) return -1;
+  const pos = en.findIndex(x => x.idx === idx);
+  if(pos === -1) return en[0].idx;
+  return en[(pos+1) % en.length].idx;
+}
+
+function prevEnabledBefore(idx){
+  const en = enabledTramos();
+  if(en.length === 0) return -1;
+  const pos = en.findIndex(x => x.idx === idx);
+  if(pos === -1) return en[0].idx;
+  return en[(pos-1+en.length) % en.length].idx;
+}
+
+function playIndex(idx, autoMode){
+  setError(null);
+  if(!ytReady || !player) return;
+
+  const t = tramos[idx];
+  if(!t || !t.enabled) return;
+
+  currentIndex = idx;
+  renderList();
+  updateStats();
+  updateButtons();
+
+  // Cargar vídeo y saltar al inicio
+  player.loadVideoById({ videoId: t.videoId, startSeconds: t.start });
+
+  // En algunos navegadores, seek justo después es más fiable:
+  setTimeout(() => {
+    try{
+      player.seekTo(t.start, true);
+      player.playVideo();
+    }catch(e){}
+  }, 250);
+
+  if(autoMode){
+    playingAll = true;
+    ensureTick();
+  } else {
+    playingAll = false;
+    stopTick();
+  }
+
+  updateButtons();
+}
+
+function playSingleIndex(idx){
+  playingAll = false;
+  stopTick();
+  playIndex(idx, false);
+}
+
+function playAll(){
+  if(enabledTramos().length === 0) return;
+  const startIdx = firstEnabledFrom(0);
+  if(startIdx < 0) return;
+  playingAll = true;
+  playIndex(startIdx, true);
+}
+
+function nextTramoAuto(){
+  if(enabledTramos().length === 0) { stopAll(); return; }
+  const next = nextEnabledAfter(currentIndex < 0 ? 0 : currentIndex);
+  if(next < 0) { stopAll(); return; }
+  playIndex(next, true);
+}
+
+function prevTramo(){
+  if(enabledTramos().length === 0) return;
+  const prev = prevEnabledBefore(currentIndex < 0 ? firstEnabledFrom(0) : currentIndex);
+  if(prev < 0) return;
+  playIndex(prev, playingAll);
+}
+
+function nextTramoManual(){
+  if(enabledTramos().length === 0) return;
+  const next = nextEnabledAfter(currentIndex < 0 ? firstEnabledFrom(0) : currentIndex);
+  if(next < 0) return;
+  playIndex(next, playingAll);
+}
+
+function stopAll(){
+  playingAll = false;
+  stopTick();
+  currentIndex = -1;
+  try{ if(player && player.stopVideo) player.stopVideo(); }catch(e){}
+  renderList();
+  updateStats();
+  updateButtons();
+}
+
+function pause(){
+  try{ if(player && player.pauseVideo) player.pauseVideo(); }catch(e){}
+}
+function resume(){
+  try{ if(player && player.playVideo) player.playVideo(); }catch(e){}
+}
+
+/* ===========================
+   Exportación a HTML autónomo
+   (IMPORTANTE: usar <\/script> dentro del string)
+=========================== */
+function makeStandaloneHtml(segments){
+  const dataJson = JSON.stringify(segments, null, 2);
+
+  return `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Videoclip por tramos (exportado)</title>
+  <style>
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;margin:0;background:#0b1020;color:#e5e7eb;}
+    .wrap{max-width:980px;margin:0 auto;padding:18px;}
+    .card{background:#0f172a;border:1px solid rgba(255,255,255,.08);border-radius:16px;overflow:hidden;}
+    h1{font-size:18px;margin:0 0 10px 0;}
+    .playerWrap{aspect-ratio:16/9;background:#000;border-radius:14px;overflow:hidden;border:1px solid rgba(255,255,255,.08);}
+    #player{width:100%;height:100%;}
+    .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;}
+    button{cursor:pointer;border:1px solid rgba(255,255,255,.12);background:#111827;color:#e5e7eb;padding:10px 12px;border-radius:12px;font-weight:700}
+    button:hover{filter:brightness(1.07)}
+    button.primary{background:#2563eb;border-color:transparent}
+    button.danger{background:#ef4444;border-color:transparent}
+    .list{margin-top:12px;border:1px solid rgba(255,255,255,.10);border-radius:14px;overflow:hidden}
+    .head,.item{display:grid;grid-template-columns: 1fr 90px 90px;gap:0;align-items:center;padding:10px 12px}
+    .head{background:rgba(255,255,255,.04);color:#94a3b8;font-size:12px}
+    .item{border-top:1px solid rgba(255,255,255,.08);font-size:13px}
+    .item.active{background:rgba(37,99,235,.15)}
+    .mono{font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size:12px}
+    .pill{display:inline-block;margin-top:10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);padding:6px 10px;border-radius:999px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Videoclip por tramos (exportado)</h1>
+    <div class="card" style="padding:14px;">
+      <div class="playerWrap"><div id="player"></div></div>
+      <div class="row">
+        <button id="playAll" class="primary">▶ Reproducir montaje</button>
+        <button id="pause">⏸ Pausa</button>
+        <button id="resume">⏵ Continuar</button>
+        <button id="prev">⟵ Tramo anterior</button>
+        <button id="next">Siguiente tramo ⟶</button>
+        <button id="stop" class="danger">⏹ Parar</button>
+      </div>
+      <div class="pill">Tramos: <b id="count">0</b></div>
+      <div class="pill">Duración total: <b id="total">00:00:00</b></div>
+      <div class="pill">Actual: <b id="now">—</b></div>
+
+      <div class="list">
+        <div class="head"><div>Vídeo</div><div>Inicio</div><div>Fin</div></div>
+        <div id="list"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const SEGMENTS = ${dataJson};
+
+  function formatSeconds(sec){
+    sec = Math.max(0, Math.floor(sec));
+    const h = String(Math.floor(sec/3600)).padStart(2,'0');
+    const m = String(Math.floor((sec%3600)/60)).padStart(2,'0');
+    const s = String(sec%60).padStart(2,'0');
+    return \`\${h}:\${m}:\${s}\`;
+  }
+
+  let player=null, currentIndex=-1, playingAll=false, tick=null;
+
+  function render(){
+    const list = document.getElementById('list');
+    list.innerHTML='';
+    SEGMENTS.forEach((t, idx)=>{
+      const row=document.createElement('div');
+      row.className='item'+(idx===currentIndex?' active':'');
+      row.innerHTML=\`
+        <div class="mono">\${t.url}</div>
+        <div class="mono">\${formatSeconds(t.start)}</div>
+        <div class="mono">\${formatSeconds(t.end)}</div>
+      \`;
+      list.appendChild(row);
+    });
+    document.getElementById('count').textContent=String(SEGMENTS.length);
+    const total = SEGMENTS.reduce((a,t)=>a+(t.end-t.start),0);
+    document.getElementById('total').textContent=formatSeconds(total);
+    if(currentIndex>=0){
+      const t=SEGMENTS[currentIndex];
+      document.getElementById('now').textContent=\`\${currentIndex+1}/\${SEGMENTS.length} (\${formatSeconds(t.start)}–\${formatSeconds(t.end)})\`;
+    }else{
+      document.getElementById('now').textContent='—';
+    }
+  }
+
+  function ensureTick(){
+    if(tick) clearInterval(tick);
+    tick=setInterval(()=>{
+      if(!playingAll || currentIndex<0 || !player) return;
+      const t=SEGMENTS[currentIndex];
+      const now=player.getCurrentTime();
+      if(now < t.start - 0.5){ player.seekTo(t.start,true); return; }
+      if(now >= t.end - 0.15){ nextAuto(); }
+    }, 200);
+  }
+  function stopTick(){ if(tick){ clearInterval(tick); tick=null; } }
+
+  function playIndex(idx, auto){
+    const t=SEGMENTS[idx]; if(!t) return;
+    currentIndex=idx; render();
+    player.loadVideoById({videoId:t.videoId, startSeconds:t.start});
+    setTimeout(()=>{ player.seekTo(t.start,true); player.playVideo(); }, 250);
+    playingAll=!!auto;
+    if(playingAll) ensureTick(); else stopTick();
+  }
+  function playAll(){ if(SEGMENTS.length===0) return; playIndex(0,true); }
+  function nextAuto(){ playIndex((currentIndex+1)%SEGMENTS.length,true); }
+  function prev(){ if(SEGMENTS.length===0) return; const i=(currentIndex-1+SEGMENTS.length)%SEGMENTS.length; playIndex(i, playingAll); }
+  function next(){ if(SEGMENTS.length===0) return; const i=(currentIndex+1)%SEGMENTS.length; playIndex(i, playingAll); }
+  function stop(){
+    playingAll=false; stopTick(); currentIndex=-1; render();
+    try{ player.stopVideo(); }catch(e){}
+  }
+
+  const tag=document.createElement('script');
+  tag.src="https://www.youtube.com/iframe_api";
+  document.head.appendChild(tag);
+
+  window.onYouTubeIframeAPIReady = () => {
+    player = new YT.Player('player', {
+      height:'100%', width:'100%',
+      videoId: SEGMENTS[0]?.videoId || 'dQw4w9WgXcQ',
+      playerVars:{playsinline:1,rel:0,modestbranding:1,controls:1},
+      events:{ onReady: ()=>{ render(); } }
+    });
+  };
+
+  document.getElementById('playAll').addEventListener('click', playAll);
+  document.getElementById('pause').addEventListener('click', ()=>{ try{player.pauseVideo();}catch(e){} });
+  document.getElementById('resume').addEventListener('click', ()=>{ try{player.playVideo();}catch(e){} });
+  document.getElementById('prev').addEventListener('click', prev);
+  document.getElementById('next').addEventListener('click', next);
+  document.getElementById('stop').addEventListener('click', stop);
+<\/script>
+</body>
+</html>`;
+}
+
+function exportStandalone(){
+  const segments = enabledTramos().map(x => x.t).map(t => ({
+    url: t.url,
+    videoId: t.videoId,
+    start: t.start,
+    end: t.end
+  }));
+
+  const html = makeStandaloneHtml(segments);
+  const blob = new Blob([html], {type:'text/html;charset=utf-8'});
+  const a = document.createElement('a');
+  const href = URL.createObjectURL(blob);
+  a.href = href;
+  a.download = 'videoclip_montaje.html';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    URL.revokeObjectURL(href);
+    a.remove();
+  }, 0);
+}
+
+/* ===========================
+   Eventos UI
+=========================== */
+$('#fileTxt').addEventListener('change', async (ev) => {
+  setError(null);
+  const file = ev.target.files && ev.target.files[0];
+  if(!file) return;
+  try{
+    const text = await file.text();
+    tramos = parseTramosFromText(text);
+    stopAll();
+    renderList();
+    updateStats();
+    updateButtons();
+  }catch(e){
+    setError(e.message || String(e));
+  }finally{
+    // permitir recargar el mismo archivo
+    ev.target.value = '';
+  }
+});
+
+$('#btnParsePaste').addEventListener('click', () => {
+  setError(null);
+  try{
+    const text = $('#txtPaste').value || '';
+    tramos = parseTramosFromText(text);
+    stopAll();
+    renderList();
+    updateStats();
+    updateButtons();
+  }catch(e){
+    setError(e.message || String(e));
+  }
+});
+
+$('#btnLoadSample').addEventListener('click', () => {
+  setError(null);
+  const sample = `
+https://www.youtube.com/watch?v=enbHn4vxY34
+00:00:26
+00:00:58
+https://www.youtube.com/watch?v=enbHn4vxY34
+00:02:00
+00:02:30
+  `.trim();
+  $('#txtPaste').value = sample;
+  try{
+    tramos = parseTramosFromText(sample);
+    stopAll();
+    renderList();
+    updateStats();
+    updateButtons();
+  }catch(e){
+    setError(e.message || String(e));
+  }
+});
+
+btnPlayAll.addEventListener('click', () => playAll());
+btnPause.addEventListener('click', () => pause());
+btnResume.addEventListener('click', () => resume());
+btnPrev.addEventListener('click', () => prevTramo());
+btnNext.addEventListener('click', () => nextTramoManual());
+btnStop.addEventListener('click', () => stopAll());
+
+btnClear.addEventListener('click', () => {
+  stopAll();
+  tramos = [];
+  renderList();
+  updateStats();
+  updateButtons();
+  setError(null);
+});
+
+btnExport.addEventListener('click', exportStandalone);
+
+/* ===========================
+   Init
+=========================== */
+updateStats();
+renderList();
+updateButtons();
+loadYouTubeAPI();
+</script>
+</body>
+</html>
